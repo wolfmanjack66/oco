@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OCO-Rechner DAX</title>
+<meta name="claude:search" content="Rechner für OCO-Verkaufsorders auf DAX-Aktien. Man wählt bis zu fünf Werte, gibt den Brief-Kurs ein und wählt ein Prozent-Wertepaar für den ganzen Tag; die Seite zeigt Ober- und Untergrenze in Euro.">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--text:#16181d;--muted:#5d6470;--line:#d9dce2;--accent:#1d5fd1;--up:#10743b;--down:#b3261e;--warn:#8a5a00}
+@media (prefers-color-scheme:dark){:root{--bg:#111317;--card:#1b1e24;--text:#eceef2;--muted:#9aa2b0;--line:#313641;--accent:#6ea2ff;--up:#5fd08c;--down:#ff8a80;--warn:#e5b454}}
+:root[data-theme="dark"]{--bg:#111317;--card:#1b1e24;--text:#eceef2;--muted:#9aa2b0;--line:#313641;--accent:#6ea2ff;--up:#5fd08c;--down:#ff8a80;--warn:#e5b454}
+:root[data-theme="light"]{--bg:#f4f5f7;--card:#fff;--text:#16181d;--muted:#5d6470;--line:#d9dce2;--accent:#1d5fd1;--up:#10743b;--down:#b3261e;--warn:#8a5a00}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:16px}
+h1{font-size:1.35rem;margin:4px 0 2px}
+h2{font-size:1.05rem;margin:22px 0 8px}
+p{margin:0}
+.muted{color:var(--muted);font-size:.88rem}
+.warn{color:var(--warn);font-size:.85rem}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:42px}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#search{width:100%}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px;max-height:260px;overflow:auto;margin-top:8px}
+.stock{text-align:left}
+.stock small{display:block;color:var(--muted);font-size:.75rem}
+.stock[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.stock:disabled{opacity:.45;cursor:default}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.card header{display:flex;justify-content:space-between;gap:8px;align-items:start}
+.card h3{margin:0;font-size:1.05rem}
+.isin{font-size:.82rem;color:var(--muted);letter-spacing:.02em}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+label{display:block;font-size:.8rem;color:var(--muted)}
+label input{display:block;width:100%;margin-top:2px;color:var(--text);font-size:1.1rem}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}
+.chips button{padding:6px 10px;min-height:38px;font-size:.88rem}
+.chips button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--card)}
+.result{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.value{font-size:1.6rem;font-weight:700;font-variant-numeric:tabular-nums}
+.up{color:var(--up)}.down{color:var(--down)}
+table{width:100%;border-collapse:collapse}
+td,th{padding:4px 6px 4px 0;text-align:left;font-size:.85rem;color:var(--muted);font-weight:500}
+td input{width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+[hidden]{display:none!important}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#172542">
+<meta name="robots" content="noindex">
+</head>
+<body>
+<main>
+  <h1>OCO-Rechner DAX</h1>
+  <p class="muted">Werte wählen, Wertepaar für den Tag antippen, Brief-Kurs eintippen, Grenzen in Euro bei Tradegate eintragen.</p>
+
+  <div class="row"><h2>1. Heutige Werte <span id="count" class="muted"></span></h2><button id="newDay">Neuer Tag (Auswahl leeren)</button></div>
+  <div class="box">
+    <input id="search" type="search" placeholder="Name oder ISIN suchen" aria-label="Name oder ISIN suchen" autocomplete="off">
+    <div id="list"></div>
+  </div>
+
+  <h2>2. Wertepaar für heute</h2>
+  <div class="box">
+    <div id="pairs" class="chips"></div>
+    <p id="pairHint" class="muted" style="margin-top:8px"></p>
+  </div>
+
+  <h2>3. Grenzen</h2>
+  <p id="stale" class="warn" hidden></p>
+  <div id="cards"></div>
+  <p id="empty" class="muted">Noch kein Wert gewählt.</p>
+
+  <h2>Kombinationen</h2>
+  <details class="box">
+    <summary>Prozentwerte anpassen</summary>
+    <p class="muted">Gewinn: Abstand der Obergrenze über dem Brief-Kurs. Verlust: Abstand der Untergrenze darunter.</p>
+    <table><thead><tr><th>Gewinn %</th><th>Verlust %</th><th></th></tr></thead><tbody id="combos"></tbody></table>
+    <button id="addCombo">Kombination hinzufügen</button>
+  </details>
+  <p class="muted" style="margin-top:14px">DAX-Zusammensetzung: Stand 29.12.2026. Eingaben werden nur auf diesem Gerät gespeichert. Die Ergebnisse sind auf 0,01 € gerundet. Vor jeder Order ISIN und Beträge prüfen.</p>
+</main>
+<script>
+"use strict";
+// Name, ISIN, 1 = ISIN noch nicht an einer zweiten Quelle belegt
+const DAX = [
+["Adidas","DE000A1EWWW0"],["Airbus","NL0000235190"],["Allianz","DE0008404005"],["BASF","DE000BASF111"],
+["Bayer","DE000BAY0017"],["Beiersdorf","DE0005200000"],["BMW","DE0005190003"],["Brenntag","DE000A1DAHH0"],
+["Commerzbank","DE000CBK1001"],["Continental","DE0005439004"],["Daimler Truck","DE000DTR0CK8"],["Deutsche Bank","DE0005140008"],
+["Deutsche Börse","DE0005810055"],["Deutsche Telekom","DE0005557508"],["DHL Group","DE0005552004"],["E.ON","DE000ENAG999"],
+["Fresenius","DE0005785604",1],["Fresenius Medical Care","DE0005785802"],["GEA Group","DE0006602006"],["Hannover Rück","DE0008402215"],
+["Heidelberg Materials","DE0006047004",1],["Henkel Vz.","DE0006048432",1],["Hochtief","DE0006070006",1],["Infineon","DE0006231004"],
+["Mercedes-Benz Group","DE0007100000"],["Merck","DE0006599905"],["MTU Aero Engines","DE000A0D9PT0"],["Münchener Rück","DE0008430026"],
+["Qiagen","NL0015002SN0",1],["Rheinmetall","DE0007030009"],["RWE","DE0007037129"],["SAP","DE0007164600"],
+["Scout24","DE000A12DM80"],["Siemens","DE0007236101"],["Siemens Energy (Omterra)","DE000ENER6Y0"],["Siemens Healthineers","DE000SHL1006"],
+["Symrise","DE000SYM9999"],["Volkswagen Vz.","DE0007664039"],["Vonovia","DE000A1ML7J1"],["Zalando","DE000ZAL1111",1]
+].map(([name,isin,check]) => ({name,isin,check:!!check}));
+
+const MAX = 5, KEY = "oco-dax-v1";
+const REV = 3; // hochzählen, wenn sich die Vorgabe ändert
+const DEFAULTS = [{g:0.3,v:1},{g:0.4,v:1},{g:0.5,v:1},{g:0.6,v:1},{g:0.66,v:1},{g:0.8,v:0.6},{g:0.8,v:0.8},{g:0.8,v:1},{g:1,v:0.8},{g:1,v:1},{g:1,v:1.2},{g:1,v:1.5},{g:1.2,v:1},{g:1.2,v:1.2},{g:1.5,v:1}];
+const today = () => new Date().toLocaleDateString("sv-SE");
+let state = {rev:REV, picked:[], data:{}, combos:DEFAULTS.map(c => ({...c}))};
+const $ = id => document.getElementById(id);
+
+function load(saved){
+  if(!saved) { try { saved = JSON.parse(localStorage.getItem(KEY)); } catch(e){} }
+  if(!saved || !Array.isArray(saved.picked)) return;
+  if(saved.rev !== REV){ // alte Vorgabe ersetzen, Auswahl und Kurse behalten
+    saved.rev = REV; saved.combos = DEFAULTS.map(c => ({...c}));
+  }
+  state = saved;
+}
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){} }
+
+// "1.234,56", "1234,56" und "1234.56" werden gelesen
+function num(text){
+  let t = String(text ?? "").replace(/[\s€%]/g,"");
+  if(t.includes(",")) t = t.replace(/\./g,"").replace(",",".");
+  return /^\d+(\.\d*)?$|^\.\d+$/.test(t) ? Number(t) : NaN;
+}
+const round2 = x => Math.round((x + Number.EPSILON) * 100) / 100;
+const limits = (ask, c) => ({upper: round2(ask * (1 + c.g/100)), lower: round2(ask * (1 - c.v/100))});
+const eur = x => x.toLocaleString("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2});
+const pct = x => x.toLocaleString("de-DE",{maximumFractionDigits:2});
+
+function el(tag, props = {}, ...kids){
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+}
+
+// Das gewählte Wertepaar gilt nur am Tag der Auswahl, für alle Werte
+const current = () => state.sel?.day === today() ? state.combos.find(c => c.g === state.sel.g && c.v === state.sel.v) : undefined;
+
+function renderPairs(){
+  const sel = current();
+  $("pairs").replaceChildren(...state.combos.map(c => {
+    const b = el("button",{type:"button",textContent:`+${pct(c.g)} / −${pct(c.v)} %`});
+    b.setAttribute("aria-pressed", c === sel);
+    b.onclick = () => { state.sel = {g:c.g, v:c.v, day:today()}; save(); renderCards(); };
+    return b;
+  }));
+  $("pairHint").textContent = sel ? `+${pct(sel.g)} / −${pct(sel.v)} % gilt heute für alle gewählten Werte.` : "Bitte einmal antippen. Die Wahl gilt den ganzen Tag für alle Werte.";
+}
+
+function renderList(){
+  const q = $("search").value.trim().toLowerCase();
+  const full = state.picked.length >= MAX;
+  $("list").replaceChildren(...DAX.filter(s => (s.name+" "+s.isin).toLowerCase().includes(q)).map(s => {
+    const on = state.picked.includes(s.isin);
+    const b = el("button",{className:"stock",type:"button",disabled:full && !on}, s.name, el("small",{textContent:s.isin}));
+    b.setAttribute("aria-pressed",on);
+    b.onclick = () => toggle(s.isin);
+    return b;
+  }));
+  $("count").textContent = `(${state.picked.length} von ${MAX})`;
+}
+
+function toggle(isin){
+  const i = state.picked.indexOf(isin);
+  if(i >= 0){ state.picked.splice(i,1); delete state.data[isin]; }
+  else if(state.picked.length < MAX){ state.picked.push(isin); state.data[isin] = {ask:"",qty:""}; $("search").value = ""; }
+  save(); renderList(); renderCards();
+}
+
+function copyButton(text){
+  const b = el("button",{type:"button",textContent:"Kopieren"});
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(text); b.textContent = "Kopiert"; }
+    catch(e){ b.textContent = "Bitte abtippen"; }
+    setTimeout(() => b.textContent = "Kopieren", 1500);
+  };
+  return b;
+}
+
+function renderResult(box, d){
+  const ask = num(d.ask), c = current();
+  if(!(ask > 0) || !c){ box.replaceChildren(el("p",{className:"muted",textContent:c ? "Brief-Kurs eingeben." : ask > 0 ? "Oben das Wertepaar für heute wählen." : "Wertepaar wählen und Brief-Kurs eingeben."})); return; }
+  const {upper,lower} = limits(ask,c), qty = num(d.qty);
+  const line = (label, value, cls, sign, diff) => [
+    el("div",{}, el("div",{className:"muted",textContent:label}),
+      el("div",{className:"value "+cls,textContent:eur(value)+" €"}),
+      el("div",{className:"muted",textContent:`${sign}${eur(diff)} € je Aktie` + (qty > 0 ? ` · ${sign}${eur(diff*qty)} € gesamt` : "")})),
+    copyButton(eur(value).replace(/\./g,""))
+  ];
+  box.replaceChildren(
+    ...line(`Obergrenze (+${pct(c.g)} %)`, upper, "up", "+", upper-ask),
+    ...line(`Untergrenze (−${pct(c.v)} %)`, lower, "down", "−", ask-lower));
+}
+
+function renderCards(){
+  renderPairs();
+  $("cards").replaceChildren(...state.picked.map(isin => {
+    const s = DAX.find(x => x.isin === isin);
+    if(!s) return "";
+    const d = state.data[isin];
+    const result = el("div",{className:"result"});
+    const field = (label, key, id) => {
+      const input = el("input",{id,inputMode:"decimal",value:d[key],autocomplete:"off"});
+      input.oninput = () => { d[key] = input.value; if(key === "ask"){ d.day = today(); } save(); renderResult(result,d); staleHint(); };
+      return el("label",{},label,input);
+    };
+    const remove = el("button",{type:"button",textContent:"✕",ariaLabel:s.name+" entfernen"});
+    remove.onclick = () => toggle(isin);
+    const head = el("div",{}, el("h3",{textContent:s.name}), el("div",{className:"isin",textContent:isin}));
+    if(s.check) head.append(el("div",{className:"warn",textContent:"ISIN bitte einmal mit Tradegate abgleichen."}));
+    renderResult(result,d);
+    return el("section",{className:"box card"},
+      el("header",{},head,remove),
+      el("div",{className:"fields"}, field("Brief-Kurs in €","ask","ask-"+isin), field("Stückzahl (optional)","qty","qty-"+isin)),
+      result);
+  }));
+  $("empty").hidden = state.picked.length > 0;
+  staleHint();
+}
+
+function staleHint(){
+  const old = state.picked.some(i => state.data[i].ask && state.data[i].day && state.data[i].day !== today());
+  $("stale").hidden = !old;
+  $("stale").textContent = old ? "Achtung: Mindestens ein Kurs stammt von einem früheren Tag." : "";
+}
+
+function renderCombos(){
+  $("combos").replaceChildren(...state.combos.map((c,i) => {
+    const cell = key => {
+      const input = el("input",{inputMode:"decimal",value:pct(c[key]),ariaLabel:key === "g" ? "Gewinn in Prozent" : "Verlust in Prozent"});
+      input.onchange = () => {
+        const x = num(input.value);
+        if(x > 0 && (key === "g" || x < 100)){
+          if(c === current()) state.sel[key] = x;
+          c[key] = x;
+        }
+        input.value = pct(c[key]); save(); renderCards();
+      };
+      return el("td",{},input);
+    };
+    const del = el("button",{type:"button",textContent:"✕",ariaLabel:"Kombination löschen",disabled:state.combos.length < 2});
+    del.onclick = () => {
+      state.combos.splice(i,1);
+      save(); renderCombos(); renderCards();
+    };
+    return el("tr",{},cell("g"),cell("v"),el("td",{},del));
+  }));
+}
+
+let armed = 0;
+$("newDay").onclick = () => {
+  if(!armed){
+    $("newDay").textContent = "Wirklich leeren? Nochmal tippen";
+    armed = setTimeout(() => { armed = 0; $("newDay").textContent = "Neuer Tag (Auswahl leeren)"; }, 3000);
+    return;
+  }
+  clearTimeout(armed); armed = 0; $("newDay").textContent = "Neuer Tag (Auswahl leeren)";
+  state.picked = []; state.data = {}; delete state.sel; save(); renderList(); renderCards();
+};
+$("addCombo").onclick = () => { state.combos.push({g:4,v:2}); save(); renderCombos(); renderCards(); };
+$("search").oninput = renderList;
+// Seite über Nacht offen gelassen: Tagesauswahl neu prüfen
+document.addEventListener("visibilitychange", () => { if(!document.hidden) renderCards(); });
+
+function start(saved){ load(saved); renderList(); renderCards(); renderCombos(); }
+window.claude?.hot?.snapshot(() => state);
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data?.picked ? window.claude.hot.data : null);
+</script>
+<script>if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>
+</body>
+</html>
